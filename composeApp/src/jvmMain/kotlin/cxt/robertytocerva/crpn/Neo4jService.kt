@@ -18,7 +18,7 @@ class Neo4jService {
                 "RETURN p.id AS id, p.nombre AS nombre, p.apellidos AS apellidos, " +
                 "p.fechaNacimiento AS fechaNacimiento, p.experiencia AS experiencia"
             )
-            return result.list { record ->
+            val personas = result.list { record ->
                 Persona(
                     id = record["id"].asString(),
                     nombre = record["nombre"].asString(),
@@ -27,6 +27,24 @@ class Neo4jService {
                     experiencia = record["experiencia"].asString()
                 )
             }
+            return personas.map { persona ->
+                val relaciones = getRelaciones(persona.id)
+                persona.copy(relaciones = relaciones)
+            }
+        }
+    }
+
+    private fun getRelaciones(personaId: String): Map<String, String> {
+        getSession().use { session ->
+            val result = session.run(
+                "MATCH (p1:Persona {id: \$id})-[r]->(p2:Persona) " +
+                "WHERE type(r) IN ['CONOCE', 'AMIGO', 'FAMILIA', 'COMPANERO', 'CLIENTE', 'PROVEEDOR'] " +
+                "RETURN p2.id AS relacionadoId, type(r) AS tipoRelacion",
+                Values.parameters("id", personaId)
+            )
+            return result.list { 
+                it["relacionadoId"].asString() to it["tipoRelacion"].asString() 
+            }.toMap()
         }
     }
 
@@ -45,8 +63,24 @@ class Neo4jService {
                     "experiencia", persona.experiencia
                 )
             )
+
+            session.run(
+                "MATCH (p1:Persona {id: \$id})-[r:CONOCE|AMIGO|FAMILIA|COMPANERO|CLIENTE|PROVEEDOR]->(rel) DELETE r",
+                Values.parameters("id", id)
+            )
+
+            persona.relaciones.forEach { (relacionadoId, tipoRelacion) ->
+                val tipo = if (tipoRelacion.isBlank()) "CONOCE" else tipoRelacion.uppercase().replace(" ", "_")
+                session.run(
+                    "MATCH (p1:Persona {id: \$id}), (p2:Persona {id: \$relacionadoId}) " +
+                    "MERGE (p1)-[r:$tipo]->(p2)",
+                    Values.parameters("id", id, "relacionadoId", relacionadoId)
+                )
+            }
         }
-        return persona.copy(id = id)
+        
+        val relacionesGuardadas = persona.relaciones
+        return persona.copy(id = id, relaciones = relacionesGuardadas)
     }
 
     fun deletePersona(id: String) {
