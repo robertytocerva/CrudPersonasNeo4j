@@ -23,7 +23,6 @@ fun App() {
 
     MaterialTheme {
         var personas by remember { mutableStateOf(listOf<Persona>()) }
-        var id by remember { mutableStateOf("") }
         var nombre by remember { mutableStateOf("") }
         var apellidos by remember { mutableStateOf("") }
         var fechaNacimiento by remember { mutableStateOf("") }
@@ -63,13 +62,6 @@ fun App() {
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     OutlinedTextField(
-                        value = id,
-                        onValueChange = { id = it },
-                        label = { Text("ID") },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = editingPersona == null
-                    )
-                    OutlinedTextField(
                         value = nombre,
                         onValueChange = { nombre = it },
                         label = { Text("Nombre") },
@@ -106,22 +98,27 @@ fun App() {
 
                     Button(
                         onClick = {
-                            if (id.isNotBlank() && nombre.isNotBlank()) {
-                                val nuevaPersona = Persona(id, nombre, apellidos, fechaNacimiento, experiencia)
+                            if (nombre.isNotBlank()) {
+                                val nuevaPersona = Persona(
+                                    id = if (editingPersona != null) editingPersona!!.id else "",
+                                    nombre = nombre,
+                                    apellidos = apellidos,
+                                    fechaNacimiento = fechaNacimiento,
+                                    experiencia = experiencia
+                                )
                                 scope.launch {
                                     try {
-                                        withContext(Dispatchers.IO) {
+                                        val savedPersona = withContext(Dispatchers.IO) {
                                             neo4jService.savePersona(nuevaPersona)
                                         }
                                         personas = if (editingPersona == null) {
-                                            personas + nuevaPersona
+                                            personas + savedPersona
                                         } else {
                                             personas.map {
-                                                if (it.id == editingPersona?.id) nuevaPersona else it
+                                                if (it.id == editingPersona?.id) savedPersona else it
                                             }
                                         }
                                         editingPersona = null
-                                        id = ""
                                         nombre = ""
                                         apellidos = ""
                                         fechaNacimiento = ""
@@ -146,12 +143,11 @@ fun App() {
                 items(personas) { persona ->
                     ListItem(
                         headlineContent = { Text("${persona.nombre} ${persona.apellidos}") },
-                        supportingContent = { Text("ID: ${persona.id} | Fecha: ${persona.fechaNacimiento} | Exp: ${persona.experiencia}") },
+                        supportingContent = { Text("Fecha: ${persona.fechaNacimiento} | Exp: ${persona.experiencia}") },
                         trailingContent = {
                             Row {
                                 IconButton(onClick = {
                                     editingPersona = persona
-                                    id = persona.id
                                     nombre = persona.nombre
                                     apellidos = persona.apellidos
                                     fechaNacimiento = persona.fechaNacimiento

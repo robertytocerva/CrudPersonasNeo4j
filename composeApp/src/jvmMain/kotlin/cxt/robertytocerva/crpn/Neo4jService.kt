@@ -30,14 +30,15 @@ class Neo4jService {
         }
     }
 
-    fun savePersona(persona: Persona) {
+    fun savePersona(persona: Persona): Persona {
+        val id = if (persona.id.isBlank()) java.util.UUID.randomUUID().toString() else persona.id
         getSession().use { session ->
             session.run(
                 "MATCH (root:Raiz) MERGE (root)-[:TIENE]->(p:Persona {id: \$id}) " +
                 "SET p.nombre = \$nombre, p.apellidos = \$apellidos, " +
                 "p.fechaNacimiento = \$fechaNacimiento, p.experiencia = \$experiencia",
                 Values.parameters(
-                    "id", persona.id,
+                    "id", id,
                     "nombre", persona.nombre,
                     "apellidos", persona.apellidos,
                     "fechaNacimiento", persona.fechaNacimiento,
@@ -45,6 +46,7 @@ class Neo4jService {
                 )
             )
         }
+        return persona.copy(id = id)
     }
 
     fun deletePersona(id: String) {
